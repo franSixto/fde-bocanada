@@ -123,7 +123,7 @@ fde-bocanada/
 Necesitás [uv](https://docs.astral.sh/uv/) instalado y **al menos una** clave de la tabla de arriba.
 
 ```bash
-git clone https://github.com/<usuario>/fde-bocanada.git
+git clone https://github.com/franSixto/fde-bocanada.git
 cd fde-bocanada
 uv sync                       # crea .venv e instala todo desde uv.lock
 cp .env.example .env          # en Windows: copy .env.example .env
