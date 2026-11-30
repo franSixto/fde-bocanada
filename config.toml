@@ -17,6 +17,15 @@ version = "bocanada_v1"
 [catalogo]
 max_candidatos = 8               # cuántos ítems del catálogo se le pasan al modelo
 
+[permisos]
+# Depósito solo ve productos y cantidades. Si su consulta nombra alguno de estos términos
+# (sin importar mayúsculas ni acentos, palabra completa), el motor responde sin llamar al modelo.
+terminos_restringidos_deposito = [
+    "costo", "costos", "precio", "precios", "descuento", "descuentos", "bonificacion",
+    "bonificaciones", "margen", "margenes", "rentabilidad", "condicion comercial",
+    "condiciones comerciales", "lista de precios",
+]
+
 [kpi]
 # Metas del KPI técnico de tu PE1. Se comparan con los promedios de src/medir.py.
 meta_latencia_ms = 5000

@@ -16,7 +16,7 @@ from functools import lru_cache
 
 from pydantic import ValidationError
 
-from buscador import buscar
+from buscador import buscar, normalizar
 from catalogo import ItemCatalogo, Problema, cargar_catalogo
 from configuracion import CONFIG, RAIZ
 from contratos import Entrada, Rol, Salida
@@ -87,7 +87,23 @@ def motivos_de_revision(salida: Salida, candidatos: list[ItemCatalogo]) -> list[
     return motivos
 
 
-# --- 2. Medición y errores ---------------------------------------------------
+# --- 2. Permisos ---------------------------------------------------------------
+MENSAJE_SIN_PERMISO = ("Con el rol de depósito no se pueden consultar costos, descuentos ni "
+                       "condiciones comerciales. Esa información la maneja el área de compras.")
+
+
+def consulta_restringida(consulta: str, rol: Rol) -> bool:
+    """Depósito solo ve productos y cantidades: detecta términos de costos o condiciones comerciales.
+
+    Compara por palabra completa sobre texto normalizado (sin acentos ni mayúsculas)."""
+    if rol != Rol.deposito:
+        return False
+    texto = f" {normalizar(consulta)} "
+    return any(f" {normalizar(t)} " in texto
+               for t in CONFIG["permisos"]["terminos_restringidos_deposito"])
+
+
+# --- 3. Medición y errores ---------------------------------------------------
 def calcular_costo(tokens_entrada: int, tokens_salida: int, proveedor: str) -> float:
     """Usa la tarifa paga del modelo. En un plan gratuito es lo que costaría pagando."""
     datos = datos_proveedor(proveedor)
@@ -135,7 +151,7 @@ def armar_resultado(ok, etapa, proveedor, intentos, tokens_entrada, tokens_salid
     }
 
 
-# --- 3. El motor -------------------------------------------------------------
+# --- 4. El motor -------------------------------------------------------------
 def procesar(datos: dict, proveedor: str | None = None, llamar=None,
              catalogo: list[ItemCatalogo] | None = None) -> dict:
     """llamar sirve para las pruebas: les pasamos un modelo simulado y no se usa ninguna API.
@@ -153,6 +169,15 @@ def procesar(datos: dict, proveedor: str | None = None, llamar=None,
         log.warning("Entrada inválida: %s", describir_errores(error))
         return armar_resultado(False, "VALIDACION_ENTRADA", proveedor, 0, 0, 0, inicio,
                                errores=describir_errores(error))
+
+    # Etapa 1b: permisos. Si depósito pide costos o condiciones, negamos sin llamar al modelo.
+    if consulta_restringida(entrada.consulta, entrada.rol):
+        salida = Salida(tipo_consulta="sin_permiso", respuesta=MENSAJE_SIN_PERMISO,
+                        sabe_respuesta=False, codigos_citados=[], requiere_revision=False,
+                        confianza=1.0)
+        return armar_resultado(True, "PERMISO_DENEGADO", proveedor, 0, 0, 0, inicio,
+                               salida=salida.model_dump(mode="json"),
+                               motivos_revision=[], candidatos=[])
 
     # Etapa 2: revisar que el proveedor exista y que su clave esté en .env.
     if proveedor not in PROVEEDORES:
@@ -222,7 +247,7 @@ def procesar(datos: dict, proveedor: str | None = None, llamar=None,
                            tokens_salida, inicio, errores=errores)
 
 
-# --- 4. Prueba rápida: una ejecución exitosa y una con error -----------------
+# --- 5. Prueba rápida: ejecución exitosa, entrada inválida y permiso denegado -----------------
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Prueba rápida del motor")
     parser.add_argument("--proveedor", choices=PROVEEDORES, help="por defecto, el de config.toml")
@@ -236,3 +261,7 @@ if __name__ == "__main__":
     print("\n== Ejecución 2: entrada inválida (no gasta tokens) ==")
     error = procesar({"consulta": "hola", "rol": "gerente"}, proveedor)
     print(json.dumps(error, ensure_ascii=False, indent=2))
+
+    print("\n== Ejecución 3: depósito pregunta por costos (negativa, no gasta tokens) ==")
+    negada = procesar({"consulta": "¿Cuál es el costo de LI29?", "rol": "deposito"}, proveedor)
+    print(json.dumps(negada, ensure_ascii=False, indent=2))

@@ -110,3 +110,26 @@ def test_anclaje_funciona_con_model_validate_json():
     texto = Salida(**salida(codigos_citados=["ZZ99"])).model_dump_json()
     with pytest.raises(ValidationError):
         Salida.model_validate_json(texto, context={"codigos_validos": {"LI29"}})
+
+
+# --- sin_permiso: negativa por rol ---------------------------------------------------
+def test_sin_permiso_valido_no_requiere_revision():
+    s = Salida(**salida(tipo_consulta="sin_permiso", sabe_respuesta=False,
+                        codigos_citados=[], requiere_revision=False, confianza=1.0))
+    assert s.tipo_consulta == TipoConsulta.sin_permiso
+
+
+def test_sin_permiso_con_sabe_respuesta_true_se_rechaza():
+    with pytest.raises(ValidationError):
+        Salida(**salida(tipo_consulta="sin_permiso", sabe_respuesta=True, codigos_citados=[]))
+
+
+def test_sin_permiso_con_codigos_citados_se_rechaza():
+    with pytest.raises(ValidationError):
+        Salida(**salida(tipo_consulta="sin_permiso", sabe_respuesta=False,
+                        codigos_citados=["LI29"]))
+
+
+def test_sin_permiso_con_revision_true_tambien_se_acepta():
+    assert Salida(**salida(tipo_consulta="sin_permiso", sabe_respuesta=False,
+                           codigos_citados=[], requiere_revision=True))

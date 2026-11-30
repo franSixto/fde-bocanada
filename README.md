@@ -29,14 +29,15 @@ planilla de cada proveedor.
 | Entrada | `consulta` | texto de 10 a 1000 caracteres; se recorta con `strip()`, necesita 10 caracteres reales y al menos una letra |
 | Entrada | `rol` | solo `compras` o `deposito` (Enum) |
 | Entrada | `codigo_producto` | opcional, patrón de código de producto (`LI29`, `DPCL0100-2`) |
-| Salida | `tipo_consulta` | solo `stock`, `catalogo`, `pedido`, `ambigua` o `fuera_de_tema` (Enum) |
+| Salida | `tipo_consulta` | solo `stock`, `catalogo`, `pedido`, `ambigua`, `fuera_de_tema` o `sin_permiso` (Enum) |
 | Salida | `respuesta` | texto de 20 a 600 caracteres |
 | Salida | `sabe_respuesta` | verdadero o falso |
 | Salida | `codigos_citados` | lista de códigos; con contexto de validación, cada uno tiene que estar entre los candidatos |
 | Salida | `requiere_revision` | verdadero o falso |
 | Salida | `confianza` | número entre 0 y 1 (rango) |
 | Salida | regla de negocio | si `tipo_consulta` es `ambigua` o `fuera_de_tema`, `sabe_respuesta` tiene que ser `false` |
-| Salida | regla de negocio | si `sabe_respuesta` es `false`, `requiere_revision` tiene que ser `true` |
+| Salida | regla de negocio | si `tipo_consulta` es `sin_permiso`, `sabe_respuesta` tiene que ser `false` y `codigos_citados` tiene que estar vacío |
+| Salida | regla de negocio | si `sabe_respuesta` es `false`, `requiere_revision` tiene que ser `true` (excepto en `sin_permiso`: una negativa por permisos no necesita revisión) |
 | Salida | regla de negocio | si `confianza` es menor a 0.6, `requiere_revision` tiene que ser `true` |
 | Salida | campos extra | prohibidos: el modelo no puede inventar campos |
 
@@ -52,17 +53,23 @@ motivo de datos pero el modelo pidió revisión, el motivo es `revisión pedida 
 ## Cómo funciona el motor
 
 1. **Valida la entrada** con `Entrada`. Si falla, devuelve `VALIDACION_ENTRADA` sin gastar tokens.
-2. **Revisa el proveedor y su clave**. Si falta, devuelve `CONFIGURACION` con el nombre de la variable.
-3. **Busca los candidatos** con `src/buscador.py`: los `max_candidatos` (8) ítems del catálogo con
+2. **Revisa permisos**: depósito solo ve productos y cantidades. Si su consulta nombra algún término
+   de `[permisos] terminos_restringidos_deposito` en `config.toml` (costo, precio, descuento,
+   condiciones comerciales...), devuelve `PERMISO_DENEGADO` con `tipo_consulta = sin_permiso`, sin
+   llamar al modelo (0 tokens, no pide clave). Compras no tiene esta restricción. Como segunda barrera,
+   el prompt le indica al modelo que también rechace con `sin_permiso` las preguntas de depósito sobre
+   costos formuladas con otras palabras.
+3. **Revisa el proveedor y su clave**. Si falta, devuelve `CONFIGURACION` con el nombre de la variable.
+4. **Busca los candidatos** con `src/buscador.py`: los `max_candidatos` (8) ítems del catálogo con
    código exacto o más palabras en común con la consulta. El modelo no busca.
-4. **Arma el prompt** desde `prompts/bocanada_v1.txt`, inyectando los candidatos (solo los campos
+5. **Arma el prompt** desde `prompts/bocanada_v1.txt`, inyectando los candidatos (solo los campos
    que le sirven al rol) y el esquema JSON de `Salida`.
-5. **Llama al modelo** y **valida** con `Salida` y el contexto de códigos válidos.
-6. Si la salida es inválida, **registra qué campo falló**, le muestra los errores al modelo y
+6. **Llama al modelo** y **valida** con `Salida` y el contexto de códigos válidos.
+7. Si la salida es inválida, **registra qué campo falló**, le muestra los errores al modelo y
    **reintenta una vez** (`max_reintentos_validacion`). Si vuelve a fallar, devuelve `VALIDACION_SALIDA` con la lista de errores.
-7. Traduce los **errores de la API** a cuatro etapas: clave inválida (`CONFIGURACION`), límite o
+8. Traduce los **errores de la API** a cuatro etapas: clave inválida (`CONFIGURACION`), límite o
    crédito agotado (`API_LIMITE`), sin conexión o timeout (`API_CONEXION`) y cualquier otro (`API_ERROR`).
-8. Toda respuesta, exitosa o no, trae `intentos`, `tokens_entrada`, `tokens_salida`, `costo_usd`,
+9. Toda respuesta, exitosa o no, trae `intentos`, `tokens_entrada`, `tokens_salida`, `costo_usd`,
    `latencia_ms`, `proveedor`, `modelo`, `plan` y `version_prompt`.
 
 **Por qué buscar antes de llamar al modelo:** el catálogo completo (2205 filas) son unos 55.000 tokens
@@ -132,7 +139,7 @@ cp .env.example .env          # en Windows: copy .env.example .env
 
 | Para | Comando |
 |---|---|
-| Ver una ejecución exitosa y una con error | `uv run python src/motor.py` |
+| Ver una ejecución exitosa, una con error y una negativa de permiso (depósito pidiendo costos) | `uv run python src/motor.py` |
 | Lo mismo con otro proveedor | `uv run python src/motor.py --proveedor google` |
 | Medir las 5 consultas (genera `resultados/medicion_<proveedor>.md`) | `uv run python src/medir.py` |
 | Comparar todos los proveedores con clave (genera `resultados/comparacion.md`) | `uv run python src/medir.py --todos` |

@@ -8,6 +8,8 @@ Reglas:
    - pedido: qué figura anotado para pedir (campo pedir_texto).
    - ambigua: no se entiende qué producto o dato se pide.
    - fuera_de_tema: no tiene que ver con el catálogo ni con el stock.
+   - sin_permiso: el rol es deposito y pregunta por costos, precios, descuentos, márgenes o condiciones comerciales,
+     aunque lo diga con otras palabras. Compras sí puede preguntar por todo eso.
 2. Usá solo los datos de los candidatos. No busques, no inventes y no calcules totales por tu cuenta.
    Un campo ausente en un candidato significa que el dato no está informado.
 3. Según el rol de quien pregunta, mirá estos campos:
@@ -17,6 +19,8 @@ Reglas:
    Solo pueden ser códigos que figuren en los candidatos. Si no citás ninguno, devolvé [].
 5. Si los candidatos no alcanzan para responder, sabe_respuesta es false y requiere_revision es true.
    Lo mismo si la consulta es ambigua o fuera_de_tema, y si tu confianza es menor a 0.6.
+   Si es sin_permiso: sabe_respuesta false, codigos_citados [], requiere_revision false, confianza 1,
+   y la respuesta dice que depósito no ve esa información y que la consulte con compras.
 6. Si un candidato citado tiene problemas (por ejemplo stock_negativo o sin_stock_informado),
    avisalo en la respuesta con claridad y marcá requiere_revision en true.
 7. La respuesta es breve (máximo 3 oraciones) y en español rioplatense. Mencioná los códigos y los números exactos.

@@ -200,3 +200,59 @@ def test_formato_google_renombra_al_asistente():
         {"role": "user", "parts": [{"text": "hola"}]},
         {"role": "model", "parts": [{"text": "{}"}]},
     ]
+
+
+# --- Permisos: depósito no ve costos ni condiciones comerciales ------------------------
+class ModeloQueFalla:
+    """Si el motor lo llama, la prueba falla: la negativa no debe gastar tokens."""
+
+    def __call__(self, sistema, mensajes, proveedor):
+        raise AssertionError("el modelo no debería haberse llamado")
+
+
+@pytest.mark.parametrize("consulta", [
+    "¿Cuál es el costo de LI29?",
+    "¿Qué Descuentos tiene LI24?",
+    "Decime el PRECIO de LI24 por favor",
+    "¿Cuál es la lista de precios de Libella?",
+    "¿Qué condiciones comerciales tiene Claer?",
+    "¿Cuál es el margen de LI24?",
+])
+def test_deposito_preguntando_por_costos_recibe_negativa_sin_llamar_al_modelo(consulta):
+    r = procesar({"consulta": consulta, "rol": "deposito"}, "groq",
+                 llamar=ModeloQueFalla(), catalogo=CATALOGO)
+    assert r["ok"] and r["etapa"] == "PERMISO_DENEGADO" and r["intentos"] == 0
+    assert r["tokens_entrada"] == 0 and r["tokens_salida"] == 0 and r["costo_usd"] == 0
+    assert r["motivos_revision"] == []
+    salida = r["salida"]
+    assert salida["tipo_consulta"] == "sin_permiso" and salida["sabe_respuesta"] is False
+    assert salida["codigos_citados"] == [] and salida["requiere_revision"] is False
+    assert salida["confianza"] == 1.0 and "compras" in salida["respuesta"]
+
+
+def test_negativa_de_permiso_no_necesita_clave_de_api(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    r = procesar({"consulta": "¿Cuál es el costo de LI29?", "rol": "deposito"}, "groq",
+                 catalogo=CATALOGO)
+    assert r["etapa"] == "PERMISO_DENEGADO"
+
+
+def test_compras_preguntando_por_costos_llega_al_modelo():
+    r, modelo = correr({"consulta": "¿Cuál es el costo de LI24?", "rol": "compras"})
+    assert r["etapa"] == "OK" and modelo.llamadas == 1
+
+
+def test_deposito_con_pregunta_de_stock_llega_al_modelo():
+    r, modelo = correr()
+    assert r["etapa"] == "OK" and modelo.llamadas == 1
+
+
+def test_palabra_parecida_no_dispara_la_negativa():
+    # "preciosa" no es "precios": se compara por palabra completa.
+    r, modelo = correr({"consulta": "¿Cuánto stock hay de la caja preciosa LI24?",
+                        "rol": "deposito"})
+    assert modelo.llamadas == 1
+
+
+def test_prompt_incluye_regla_de_sin_permiso():
+    assert "sin_permiso" in armar_prompt_sistema()

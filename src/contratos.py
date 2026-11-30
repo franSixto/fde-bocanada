@@ -67,6 +67,7 @@ class TipoConsulta(str, Enum):
     pedido = "pedido"  # qué figura en la columna PEDIR
     ambigua = "ambigua"
     fuera_de_tema = "fuera_de_tema"
+    sin_permiso = "sin_permiso"  # el rol no puede ver lo que pide (ej.: depósito pidiendo costos)
 
 
 class Salida(BaseModel):
@@ -113,7 +114,14 @@ class Salida(BaseModel):
             raise ValueError(
                 "si la consulta es 'fuera_de_tema' o 'ambigua', sabe_respuesta debe ser false"
             )
-        if not self.sabe_respuesta and not self.requiere_revision:
+        if self.tipo_consulta == TipoConsulta.sin_permiso:
+            # Una negativa por permisos no responde nada y no cita productos.
+            if self.sabe_respuesta:
+                raise ValueError("si la consulta es 'sin_permiso', sabe_respuesta debe ser false")
+            if self.codigos_citados:
+                raise ValueError("si la consulta es 'sin_permiso', codigos_citados debe estar vacío")
+        # Excepción: 'sin_permiso' no pide revisión humana, la negativa es el resultado correcto.
+        elif not self.sabe_respuesta and not self.requiere_revision:
             raise ValueError("si sabe_respuesta es false, requiere_revision debe ser true")
         if self.confianza < 0.6 and not self.requiere_revision:
             raise ValueError("si la confianza es menor a 0.6, requiere_revision debe ser true")
