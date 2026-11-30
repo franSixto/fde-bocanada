@@ -1,0 +1,23 @@
+[project]
+name = "fde-bocanada"
+version = "0.1.0"
+description = "Motor LLM de Bocanada: ingesta de la lista de pedido y pedidos sugeridos (curso Forward Deployed Engineer)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic>=2.13.0",
+    "google-genai>=3.6.1",
+    "groq>=1.7.0",
+    "openai>=3.58.0",
+    "openpyxl>=3.1.5",
+    "pydantic>=2.14.4",
+    "python-dotenv>=1.2.4",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

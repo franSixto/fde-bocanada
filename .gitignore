@@ -1,0 +1,22 @@
+# Secretos: nunca al repositorio
+.env
+
+# Entorno y cachés de Python
+.venv/
+__pycache__/
+*.py[oc]
+.pytest_cache/
+
+# Sistema y editor
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Datos reales del cliente: nunca al repositorio
+data/raw/
+
+# Herramientas locales del agente (rutas de la máquina)
+.atl/
+
+# Entregas en PDF (se suben por la plataforma del curso, no al repo)
+docs/*.pdf
