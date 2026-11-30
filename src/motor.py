@@ -125,6 +125,20 @@ def describir_errores(error: ValidationError) -> list[dict]:
     ]
 
 
+def armar_mensaje_reintento(errores: list[dict], codigos_validos) -> str:
+    """Pide la Salida completa corregida y lista los errores en texto plano."""
+    campos = ", ".join(Salida.model_fields)
+    detalle = "\n".join(f"- {e['campo']}: {e['problema']}" for e in errores)
+    codigos = ", ".join(sorted(codigos_validos)) or "ninguno"
+    return (
+        "Tu respuesta anterior no cumple el esquema de salida. Problemas encontrados:\n"
+        f"{detalle}\n\n"
+        "Devolvé de nuevo el objeto de salida COMPLETO y corregido, con exactamente "
+        f"estos campos: {campos}. No devuelvas la lista de problemas.\n"
+        f"Códigos que podés citar: {codigos}."
+    )
+
+
 def extraer_json(texto: str) -> str:
     """Si el modelo envuelve el JSON en ```json ... ```, nos quedamos con el objeto."""
     inicio, fin = texto.find("{"), texto.rfind("}")
@@ -236,11 +250,11 @@ def procesar(datos: dict, proveedor: str | None = None, llamar=None,
                             intentos, e["campo"], e["problema"])
             # Para el reintento, le mostramos al modelo su respuesta y qué corregir.
             mensajes.append({"role": "assistant", "content": texto})
-            mensajes.append({"role": "user", "content":
-                             "Tu respuesta no cumple el esquema. Corregí estos errores y "
-                             "devolvé solo el JSON: " + json.dumps(errores, ensure_ascii=False)
-                             + ". Códigos que podés citar: "
-                             + json.dumps(sorted(codigos_validos))})
+            # Los errores van como texto, no como JSON: si se los mostramos como
+            # [{"campo": ..., "problema": ...}], algunos modelos copian ese formato
+            # en lugar de devolver la Salida corregida.
+            mensajes.append({"role": "user", "content": armar_mensaje_reintento(
+                errores, codigos_validos)})
 
     # Si llegamos acá, falló la validación en todos los intentos.
     return armar_resultado(False, "VALIDACION_SALIDA", proveedor, intentos, tokens_entrada,

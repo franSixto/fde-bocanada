@@ -58,6 +58,18 @@ def test_codigo_inventado_se_reintenta_mostrando_el_error_al_modelo():
     assert "codigos_citados" in correccion and "ZZ99" in correccion
 
 
+def test_mensaje_de_reintento_pide_la_salida_completa_y_no_un_json_de_errores():
+    # Con Groq, el modelo copiaba el formato {"campo", "problema"} de los errores
+    # en lugar de devolver la Salida corregida. El reintento tiene que pedir
+    # el objeto completo y mostrar los errores como texto, no como JSON.
+    _, modelo = correr(respuestas=[MAL, BIEN])
+    correccion = modelo.mensajes_recibidos[1][-1]["content"]
+    assert '"campo"' not in correccion and '"problema"' not in correccion
+    for campo in ("tipo_consulta", "respuesta", "sabe_respuesta", "codigos_citados",
+                  "requiere_revision", "confianza"):
+        assert campo in correccion
+
+
 def test_codigo_inventado_dos_veces_es_validacion_de_salida():
     r, _ = correr(respuestas=[INVENTA, INVENTA])
     assert r["etapa"] == "VALIDACION_SALIDA"
